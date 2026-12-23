@@ -31,6 +31,8 @@ jobs:
         run: cargo build --release --locked
       - name: Tests
         run: cargo test --release --locked -- --nocapture
+      - name: Grafik messen
+        run: cargo test --release --locked -- --nocapture --ignored zeit
       - name: Absturzstelle zeigen
         if: failure()
         shell: pwsh

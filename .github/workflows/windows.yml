@@ -1,33 +1,44 @@
-name: Windows desktop build
+name: Windows EXE
 
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**"]
   pull_request:
   workflow_dispatch:
 
 jobs:
-  build-windows:
+  windows:
     runs-on: windows-latest
+    env:
+      VJ_STUDIO_QUIET: "1"
+      RUST_BACKTRACE: "1"
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Build and package NSIS installer
-        shell: pwsh
-        run: |
-          cargo install tauri-cli --version "^2.0.0" --locked
-          cargo tauri build --bundles nsis
-        env:
-          RUST_BACKTRACE: "1"
-
-      - name: Upload Windows installer
-        uses: actions/upload-artifact@v4
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          name: VJ-Studio-Windows-Setup
-          path: src-tauri/target/release/bundle/nsis/*.exe
+          cache-on-failure: true
+      - name: Media Foundation (fehlt auf Windows Server)
+        shell: pwsh
+        run: Install-WindowsFeature Server-Media-Foundation | Format-List Success, RestartNeeded
+      - name: EXE bauen
+        run: cargo build --release --locked
+      - name: Tests
+        run: cargo test --release --locked -- --nocapture
+      - name: Echte App starten und bedienen
+        if: hashFiles('tests/e2e.mjs') != ''
+        run: node tests/e2e.mjs target/release/vj-studio.exe e2e-ergebnis
+      - name: EXE bereitstellen
+        shell: pwsh
+        run: Copy-Item target/release/vj-studio.exe VJ-Studio.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VJ-Studio-Windows
+          path: VJ-Studio.exe
           if-no-files-found: error
-          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Testbilder
+          path: e2e-ergebnis
+          if-no-files-found: ignore

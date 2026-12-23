@@ -46,6 +46,14 @@ fn probe(name: &str, hwnd: HWND) {
                 BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT, BufferCount: buffers, Scaling: scaling, SwapEffect: effect, AlphaMode: alpha, Flags: flags, ..Default::default() };
             let r = f.CreateSwapChainForHwnd(&q, hwnd, &desc, None, None);
             println!("   {what:11} {:?}", r.as_ref().map(|_| "ok").map_err(|e| e.code()));
+            let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            println!("   ex {:x}", GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
+            if let Ok(c) = &r {
+                println!("   Present {:?}", c.Present(1, DXGI_PRESENT(0)));
+                println!("   Resize gleich {:?}", c.ResizeBuffers(3, desc.Width, desc.Height, desc.Format, DXGI_SWAP_CHAIN_FLAG(flags as i32)));
+                println!("   Resize klein {:?}", c.ResizeBuffers(3, 640, 480, desc.Format, DXGI_SWAP_CHAIN_FLAG(flags as i32)));
+                println!("   Present {:?}", c.Present(1, DXGI_PRESENT(0)));
+            }
             messages(&info);
         }
     }
@@ -57,19 +65,7 @@ impl ApplicationHandler for App {
         let m = el.primary_monitor().or(el.available_monitors().next()).unwrap();
         let base = || Window::default_attributes().with_title("probe");
         let full = |m: &winit::monitor::MonitorHandle| Some(Fullscreen::Borderless(Some(m.clone())));
-        let app = || base().with_position(m.position()).with_inner_size(m.size()).with_decorations(false).with_window_level(WindowLevel::AlwaysOnTop).with_active(false).with_fullscreen(full(&m));
-        let cases = vec![
-            ("wie App (zuerst)", app().with_skip_taskbar(true)),
-            ("wie App ohne skip_taskbar", app()),
-            ("wie App ohne active(false)", app().with_active(true).with_skip_taskbar(true)),
-            ("wie App ohne oben", app().with_window_level(WindowLevel::Normal).with_skip_taskbar(true)),
-            ("wie App ohne Vollbild", app().with_fullscreen(None).with_skip_taskbar(true)),
-            ("Vollbild+oben", base().with_fullscreen(full(&m)).with_window_level(WindowLevel::AlwaysOnTop)),
-            ("Vollbild+inaktiv", base().with_fullscreen(full(&m)).with_active(false)),
-            ("Vollbild+skip", base().with_fullscreen(full(&m)).with_skip_taskbar(true)),
-            ("Vollbild+Rahmenlos", base().with_fullscreen(full(&m)).with_decorations(false)),
-            ("Vollbild+Lage", base().with_fullscreen(full(&m)).with_position(m.position()).with_inner_size(m.size())),
-        ];
+        let cases = vec![("Vollbild, danach oben", base().with_decorations(false).with_skip_taskbar(true).with_active(false).with_fullscreen(full(&m)))];
         let mut keep = vec![];
         for (name, attrs) in cases {
             let w = Arc::new(el.create_window(attrs).unwrap());

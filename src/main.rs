@@ -23,7 +23,7 @@ use winit::application::ApplicationHandler;
 use winit::event::{ElementState, KeyEvent, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
-use winit::window::{Fullscreen, Icon, Window, WindowId, WindowLevel};
+use winit::window::{Fullscreen, Icon, Window, WindowId};
 
 pub enum UiEvent {
     /// Vollbild-Ausgabe auf diesem Bildschirm öffnen bzw. schließen.
@@ -93,7 +93,6 @@ impl App {
             .with_position(monitor.position())
             .with_inner_size(monitor.size())
             .with_decorations(false)
-            .with_window_level(WindowLevel::AlwaysOnTop)
             .with_active(same)
             .with_fullscreen(Some(Fullscreen::Borderless(Some(monitor))));
         #[cfg(windows)]

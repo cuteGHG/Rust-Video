@@ -448,6 +448,8 @@ impl Gpu {
             .or_insert_with(|| pipeline(&self.device, &self.layout, &self.shader, format, (BLIT, 0), Pipe::Normal));
         let output = Output { _window: window, surface, config, broken: false };
         output.configure(&self.device)?;
+        // Erst jetzt: Für ein Vollbildfenster, das schon im Vordergrund liegt, lehnt DXGI teils die Swapchain ab.
+        output._window.set_window_level(winit::window::WindowLevel::AlwaysOnTop);
         self.outputs.insert(id, output);
         self.pace_outputs();
         Ok(())

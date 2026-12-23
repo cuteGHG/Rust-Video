@@ -5,7 +5,7 @@ use crate::media::{Frame, Pixels};
 use crate::state::*;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use winit::window::Window;
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -125,7 +125,8 @@ pub struct Gpu {
     layout: wgpu::PipelineLayout,
     tex_layout: wgpu::BindGroupLayout,
     backdrop_layout: wgpu::BindGroupLayout,
-    pipes: [wgpu::RenderPipeline; 4],
+    /// Entstehen beim ersten Gebrauch oder vorab im Hintergrund.
+    pipes: Arc<Vec<OnceLock<wgpu::RenderPipeline>>>,
     surface_pipes: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     draws: wgpu::Buffer,
     audio: wgpu::Buffer,
@@ -167,7 +168,7 @@ fn bind_textures(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, views: &
     device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout, entries: &entries })
 }
 
-fn pipeline(device: &wgpu::Device, layout: &wgpu::PipelineLayout, shader: &wgpu::ShaderModule, format: wgpu::TextureFormat, pipe: Pipe) -> wgpu::RenderPipeline {
+fn pipeline(device: &wgpu::Device, layout: &wgpu::PipelineLayout, shader: &wgpu::ShaderModule, format: wgpu::TextureFormat, (kind, sub): (u32, u32), pipe: Pipe) -> wgpu::RenderPipeline {
     use wgpu::BlendFactor::*;
     let (src_factor, dst_factor) = match pipe {
         Pipe::Normal => (One, OneMinusSrcAlpha),
@@ -188,7 +189,10 @@ fn pipeline(device: &wgpu::Device, layout: &wgpu::PipelineLayout, shader: &wgpu:
         fragment: Some(wgpu::FragmentState {
             module: shader,
             entry_point: Some("fs"),
-            compilation_options: Default::default(),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &[("KIND", kind as f64), ("SUB", sub as f64)],
+                ..Default::default()
+            },
             targets: &[Some(wgpu::ColorTargetState {
                 format,
                 blend: Some(wgpu::BlendState { color, alpha }),
@@ -198,6 +202,25 @@ fn pipeline(device: &wgpu::Device, layout: &wgpu::PipelineLayout, shader: &wgpu:
         multiview_mask: None,
         cache: None,
     })
+}
+
+/// Ein Platz je Aufgabe; Generatoren und Visualizer haben neun Unterarten.
+const TASKS: usize = 7 + 2 * 9;
+fn slot(kind: u32, sub: u32, pipe: Pipe) -> usize {
+    let task = match kind {
+        GENERATOR => 7 + sub,
+        VIZ => 16 + sub,
+        _ => kind,
+    };
+    task as usize * 4 + pipe as usize
+}
+fn every_pipe() -> impl Iterator<Item = (u32, u32, Pipe)> {
+    let blends = [Pipe::Normal, Pipe::Add, Pipe::Screen, Pipe::Multiply];
+    let single = [(BLIT, 0, Pipe::Normal), (MIX, 0, Pipe::Normal), (SOLID, 0, Pipe::Normal)];
+    let clips = blends.into_iter().flat_map(|p| {
+        [(NV12, 0, p), (RGBA, 0, p)].into_iter().chain((0..9).map(move |g| (GENERATOR, g, p)))
+    });
+    single.into_iter().chain(clips).chain((1..9).map(|v| (VIZ, v, Pipe::Screen)))
 }
 
 pub fn hex(c: &str) -> [f32; 4] {
@@ -274,8 +297,16 @@ impl Gpu {
             immediate_size: 0,
         });
         let shader = device.create_shader_module(wgpu::include_wgsl!("shader.wgsl"));
-        let pipes = [Pipe::Normal, Pipe::Add, Pipe::Screen, Pipe::Multiply]
-            .map(|p| pipeline(&device, &layout, &shader, FORMAT, p));
+        let pipes: Arc<Vec<_>> = Arc::new((0..TASKS * 4).map(|_| OnceLock::new()).collect());
+        let (dev, lay, sh, all) = (device.clone(), layout.clone(), shader.clone(), Arc::downgrade(&pipes));
+        std::thread::spawn(move || {
+            // Alles vorab übersetzen, damit beim ersten Einsatz nichts ruckelt.
+            // Nicht in Tests: der Thread hielte das Gerät über den Test hinaus fest.
+            for (kind, sub, pipe) in every_pipe().filter(|_| !cfg!(test)) {
+                let Some(all) = all.upgrade() else { return };
+                all[slot(kind, sub, pipe)].get_or_init(|| pipeline(&dev, &lay, &sh, FORMAT, (kind, sub), pipe));
+            }
+        });
 
         let buffer = |size| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -394,7 +425,7 @@ impl Gpu {
         config.present_mode = wgpu::PresentMode::Fifo;
         self.surface_pipes
             .entry(format)
-            .or_insert_with(|| pipeline(&self.device, &self.layout, &self.shader, format, Pipe::Normal));
+            .or_insert_with(|| pipeline(&self.device, &self.layout, &self.shader, format, (BLIT, 0), Pipe::Normal));
         self.outputs.insert(id, Output { _window: window, surface, config });
         self.pace_outputs();
         Ok(())
@@ -638,7 +669,10 @@ impl Gpu {
             }
             let offset = push(data, item.draw);
             let clip = item.clip.as_ref().map(|c| &self.clips[c].bind);
-            pass.set_pipeline(&self.pipes[item.pipe as usize]);
+            let (kind, sub) = (item.draw.kind, if matches!(item.draw.kind, GENERATOR | VIZ) { item.draw.sub } else { 0 });
+            let pipe = self.pipes[slot(kind, sub, item.pipe)]
+                .get_or_init(|| pipeline(&self.device, &self.layout, &self.shader, FORMAT, (kind, sub), item.pipe));
+            pass.set_pipeline(pipe);
             pass.set_bind_group(0, &self.globals, &[offset]);
             pass.set_bind_group(1, bind.or(clip).unwrap_or(&self.blank), &[]);
             pass.set_bind_group(2, &target.backdrop_bind, &[]);

@@ -27,6 +27,9 @@ struct Audio { bands: array<vec4f, 16>, wave: array<vec4f, 32> };
 @group(2) @binding(0) var backdrop: texture_2d<f32>;
 
 const SOLID = 0u; const NV12 = 1u; const RGBA = 2u; const GENERATOR = 3u; const VIZ = 4u; const MIX = 5u; const BLIT = 6u;
+/// Stehen beim Übersetzen fest: jede Aufgabe bekommt einen eigenen, schlanken Shader.
+override KIND: u32 = 0u;
+override SUB: u32 = 0u;
 const TAU = 6.2831853;
 
 struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
@@ -270,11 +273,11 @@ fn blend(s: vec3f, b: vec3f, mode: u32) -> vec3f {
 
 @fragment fn fs(v: V) -> @location(0) vec4f {
   var c = d.a.rgb; var alpha = d.opacity;
-  switch d.kind {
+  switch KIND {
     case NV12 { c = nv12(turned(v.uv)); }
     case RGBA { let t = textureSampleLevel(tex0, samp, turned(v.uv), 0.0); c = t.rgb; alpha *= t.a; }
-    case GENERATOR { c = clamp(generator(v.uv, d.sub, u32(d.param)), vec3f(0.0), vec3f(1.0)); }
-    case VIZ { return vec4f(clamp(visualizer(v.uv, d.sub), vec3f(0.0), vec3f(1.0)) * alpha, 0.0); }
+    case GENERATOR { c = clamp(generator(v.uv, SUB, u32(d.param)), vec3f(0.0), vec3f(1.0)); }
+    case VIZ { return vec4f(clamp(visualizer(v.uv, SUB), vec3f(0.0), vec3f(1.0)) * alpha, 0.0); }
     case MIX { return vec4f(transition(v.uv), 1.0); }
     case BLIT { return vec4f(smooth_sample(v.uv), 1.0); }
     default { return vec4f(c * alpha, alpha); }

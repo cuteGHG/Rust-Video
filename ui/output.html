@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="referrer" content="no-referrer">
+<title>VJ Studio – Ausgabe</title>
+<link rel="icon" href="/icon.svg">
+<style>
+html,body{margin:0;height:100%;background:#000;color:#fff;font:15px/1.5 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;overflow:hidden}
+canvas{width:100vw;height:100vh;height:100dvh;object-fit:contain;display:block}
+#hint{position:fixed;left:50%;bottom:max(28px,env(safe-area-inset-bottom));translate:-50% 0;background:#14161ee0;border:1px solid #ffffff1f;border-radius:999px;padding:10px 20px;transition:opacity .5s;white-space:nowrap}
+.idle{cursor:none}.idle #hint{opacity:0}
+</style>
+</head>
+<body>
+<canvas width="1280" height="720"></canvas><div id="hint">Verbinde …</div>
+<script type="module">
+import { stream } from '/stream.js';
+const hint = document.getElementById('hint'), root = document.documentElement;
+const key = () => new URLSearchParams(location.search).get('k') || '';
+let timer;
+const wake = () => { document.body.classList.remove('idle'); clearTimeout(timer); timer = setTimeout(() => document.body.classList.add('idle'), 2500); };
+stream(document.querySelector('canvas'), 'output', key, ok => {
+  hint.textContent = ok ? 'Tippen für Vollbild' : 'Keine Verbindung – versuche es erneut …';
+  if (ok) wake(); else { clearTimeout(timer); document.body.classList.remove('idle'); }
+});
+addEventListener('pointermove', wake);
+addEventListener('click', () => {
+  if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else (root.requestFullscreen || root.webkitRequestFullscreen)?.call(root);
+  navigator.wakeLock?.request('screen').catch(() => {});
+});
+</script>
+</body>
+</html>

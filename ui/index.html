@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090a0e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="referrer" content="no-referrer">
+<title>VJ Studio</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body data-tab="mix">
+<header class="top">
+  <div class="brand"><img src="/icon.svg" alt="" width="30" height="30"><b>VJ Studio</b></div>
+  <div class="tempo">
+    <button id="tap" class="bpm" title="Im Takt tippen, um das Tempo zu setzen"><output id="bpm">–</output><small id="bpmState">TAP</small></button>
+    <div class="beats" id="beats" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <button id="mic" class="icon" title="Audioeingang für Beat-Sync"></button>
+    <div class="meter" aria-hidden="true"><i id="level"></i></div>
+  </div>
+  <div class="actions">
+    <button id="openOutputs" class="pill"></button>
+    <button id="openLan" class="pill"></button>
+    <button id="openSettings" class="icon" title="Einstellungen"></button>
+  </div>
+</header>
+
+<aside class="panel library" data-panel="sources">
+  <button id="import" class="primary wide"></button>
+  <input id="file" type="file" multiple hidden accept="video/*,image/*,.mkv,.avi,.mov,.wmv,.ogv">
+  <div id="uploads"></div>
+  <h2>Medien <span id="count" class="count"></span></h2>
+  <div id="media" class="media"></div>
+  <h2>Generatoren</h2>
+  <div class="swatches" id="palettes" role="radiogroup" aria-label="Farbpalette"></div>
+  <div class="gens" id="generators"></div>
+  <h2 id="cameraTitle">Kameras</h2>
+  <div id="cameras" class="stack"></div>
+</aside>
+
+<main data-panel="mix">
+  <section class="stage">
+    <article class="monitor preview">
+      <header><span class="tag">Vorschau</span><span id="previewName" class="ellipsis"></span><button id="playPause" class="icon small" title="Ausgewählten Clip abspielen / pausieren (Leertaste)"></button></header>
+      <div class="screen" id="previewScreen"><canvas width="960" height="540"></canvas><div class="gizmo" id="gizmo"></div></div>
+    </article>
+    <section class="mixer" aria-label="Übergang">
+      <button id="take" class="take" title="Vorschau live schalten"><b>Take</b><small id="takeState">Vorschau → Live</small></button>
+      <div class="tbar"><input id="tbar" type="range" min="0" max="1" step="0.001" aria-label="Übergang von Hand"></div>
+      <select data-bind="transition.style" aria-label="Übergangsart"><option value="mix">Überblenden</option><option value="dip">Über Schwarz</option><option value="wipe">Wischen</option><option value="push">Schieben</option><option value="zoom">Zoom</option></select>
+      <select data-bind="transition.duration" data-num aria-label="Übergangsdauer"><option value="0.25">0,25 s</option><option value="0.5">0,5 s</option><option value="1">1 s</option><option value="1.5">1,5 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option></select>
+    </section>
+    <article class="monitor program">
+      <header><span class="tag live">Live</span><span id="programName" class="ellipsis"></span><button id="programFull" class="icon small" title="Ausgabe auf einem Bildschirm zeigen"></button></header>
+      <div class="screen" id="programScreen"><canvas width="960" height="540"></canvas></div>
+    </article>
+  </section>
+  <section class="panel gridpanel">
+    <div class="gridbar"><h2>Clips &amp; Ebenen</h2><span class="hint">Tippen startet einen Clip in der Vorschau · ziehen verschiebt ihn</span>
+      <button data-cmd='{"t":"playAll","on":true}' class="icon small" title="Alle abspielen" data-icon="play"></button><button data-cmd='{"t":"playAll","on":false}' class="icon small" title="Alle pausieren" data-icon="pause"></button>
+      <button data-cmd='{"t":"addLayer"}' class="ghost" data-icon="plus">Ebene</button><button data-cmd='{"t":"addColumn"}' class="ghost" data-icon="plus">Spalte</button></div>
+    <div class="gridscroll"><div id="grid" class="grid"></div></div>
+  </section>
+  <section class="deck">
+    <div class="panel scenes"><div class="row"><h2>Szenen</h2><button id="arm" class="ghost" aria-pressed="false">Speichern</button></div><div id="scenes" class="scenebtns"></div></div>
+    <div class="panel cross"><div class="row"><h2>Crossfader</h2><span class="livehint">sofort live</span></div><div class="ab"><b>A</b><input type="range" min="0" max="1" step="0.005" data-bind="live.crossfade" data-center="0.5" aria-label="Crossfader"><b>B</b></div></div>
+    <div class="panel strobe"><div class="row"><h2>Strobe</h2><span class="livehint">sofort live</span><label class="switch"><input type="checkbox" data-bind="live.strobe" aria-label="Strobe an/aus"><i></i></label></div>
+      <div class="pair"><label>Stärke<input type="range" min="0" max="0.96" step="0.01" data-bind="live.strobeIntensity"></label><label>Tempo<input type="range" min="1" max="8" step="0.1" data-bind="live.strobeRate"></label></div></div>
+  </section>
+</main>
+
+<aside class="panel inspector" data-panel="controls">
+  <nav class="tabs" id="tabs" role="tablist"><button data-page="clip" role="tab">Clip</button><button data-page="look" role="tab">Look</button><button data-page="audio" role="tab">Audio</button></nav>
+  <div class="page" id="pageClip"></div>
+  <div class="page" id="pageLook">
+    <h2>Look für alles</h2><div class="chips" id="looks" role="radiogroup" aria-label="Look"></div>
+    <h2>Visualizer</h2><div class="chips" id="vizzes" role="radiogroup" aria-label="Visualizer"></div>
+    <div class="pair colors"><label>Farbe A<input type="color" data-bind="viz.colorA"></label><label>Farbe B<input type="color" data-bind="viz.colorB"></label></div>
+    <p class="muted">Position und Größe direkt in der Vorschau ziehen.</p>
+    <div class="row"><h2>Chroma Key</h2><label class="switch"><input type="checkbox" data-bind="chroma.on" aria-label="Chroma Key"><i></i></label></div>
+    <div class="pair colors"><label>Key-Farbe<input type="color" data-bind="chroma.color"></label><label>Toleranz<input type="range" min="5" max="120" step="1" data-bind="chroma.tolerance"></label></div>
+  </div>
+  <div class="page" id="pageAudio">
+    <div class="row"><h2>Audioeingang</h2><label class="switch"><input type="checkbox" id="micSwitch" aria-label="Audioeingang"><i></i></label></div>
+    <label>Gerät<select data-bind="settings.micDevice" id="micDevice"></select></label>
+    <label>Verstärkung<input type="range" min="1" max="30" step="0.5" data-bind="settings.gain"></label>
+    <label>Beat-Empfindlichkeit<input type="range" min="0.8" max="4" step="0.1" data-bind="settings.sensitivity"></label>
+    <label>Glättung<input type="range" min="0" max="0.8" step="0.02" data-bind="settings.smoothing"></label>
+    <div class="row"><h2>Ableton Link</h2><label class="switch"><input type="checkbox" id="linkSwitch" aria-label="Ableton Link"><i></i></label></div>
+    <p class="muted" id="linkState">Synchronisiert das Tempo mit Geräten im Netzwerk.</p>
+  </div>
+</aside>
+
+<nav class="bottomnav"><button data-tab="sources" data-icon="film">Quellen</button><button data-tab="mix" data-icon="mix">Mischen</button><button data-tab="controls" data-icon="sliders">Regler</button></nav>
+
+<dialog id="outputs"><header><h1>Ausgabe</h1><button class="icon" data-close title="Schließen"></button></header>
+  <p class="muted">Bildschirm antippen: Das Live-Bild füllt ihn sofort im Vollbild. Nochmal antippen oder dort <kbd>Esc</kbd> drücken schließt es.</p>
+  <div id="monitorMap" class="monitormap"></div>
+  <h2>Weiterer PC, Fernseher oder Tablet</h2><div id="remoteOut"></div></dialog>
+
+<dialog id="lan"><header><h1>iPad &amp; andere Geräte</h1><button class="icon" data-close title="Schließen"></button></header>
+  <label class="switchrow"><span><b>Im Netzwerk freigeben</b><small>Geräte im selben WLAN können mit dem Zugangscode steuern.</small></span><span class="switch"><input type="checkbox" id="lanSwitch"><i></i></span></label>
+  <div id="lanInfo"></div></dialog>
+
+<dialog id="settings"><header><h1>Einstellungen</h1><button class="icon" data-close title="Schließen"></button></header>
+  <div class="settingsgrid">
+    <section><h2>Bild</h2>
+      <label>Auflösung<select data-bind="settings.quality" data-num><option value="540">540p</option><option value="720">720p</option><option value="1080">1080p Full HD</option><option value="1440">1440p</option><option value="2160">4K</option></select></label>
+      <label>Bildrate<select data-bind="settings.fps" data-num><option value="24">24</option><option value="25">25</option><option value="30">30</option><option value="50">50</option><option value="60">60</option><option value="90">90</option><option value="120">120</option><option value="144">144</option></select></label>
+      <label class="switchrow"><span><b>Hardware-Decoding</b><small>Ausschalten, falls Videos fehlerhaft aussehen.</small></span><span class="switch"><input type="checkbox" data-bind="settings.hwDecode"><i></i></span></label>
+      <p class="muted" id="about"></p>
+      <h2>Projekt</h2><p class="muted">Wird automatisch gespeichert. Videos bleiben an ihrem Ort und werden beim nächsten Start wieder geladen.</p>
+      <div class="pair"><a id="export" class="ghost" download>Exportieren</a><button id="importProject" class="ghost">Importieren</button></div><input id="projectFile" type="file" accept=".json,application/json" hidden></section>
+    <section><h2>Tastatur</h2><p class="muted">1–9 startet Spalten, Leertaste pausiert den ausgewählten Clip.</p><div id="keys" class="maps"></div></section>
+    <section><div class="row"><h2>MIDI</h2><label class="switch"><input type="checkbox" id="midiSwitch" aria-label="MIDI"><i></i></label></div>
+      <label>Eingang<select data-bind="settings.midiPort" id="midiPort"></select></label><div id="midiMaps" class="maps"></div></section>
+  </div></dialog>
+
+<div id="gate" class="gate" hidden><form><img src="/icon.svg" alt="" width="64" height="64"><h1 id="gateTitle">Verbinde …</h1><p class="muted" id="gateText"></p><div id="gateForm" hidden><input id="code" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Zugangscode" aria-label="Zugangscode"><button class="primary">Verbinden</button></div></form></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

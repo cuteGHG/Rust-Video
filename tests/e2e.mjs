@@ -2,7 +2,7 @@
 // node tests/e2e.mjs <Programm> <Ordner für Bilder>
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -48,6 +48,15 @@ function frame(feed, name, skip = 12) {
       if (n > skip) { clearTimeout(timer); s.close(); writeFileSync(join(out, name + '.jpg'), jpg); done({ jpg, fps: skip / (performance.now() - t0) * 1000 }); } else s.send('ok');
     };
   });
+}
+/** Fotografiert den Bildschirm; liefert eine Funktion (x, y) → [r, g, b]. */
+function screenshot(name) {
+  const file = resolve(out, name), raw = file + '.rgb';
+  if (windows) execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -A System.Windows.Forms,System.Drawing; $s=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object Drawing.Bitmap $s.Width,$s.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location,[Drawing.Point]::Empty,$s.Size); $b.Save('${file}'); $d=$b.LockBits($s,'ReadOnly','Format24bppRgb'); $a=New-Object byte[] ($d.Stride*$s.Height); [Runtime.InteropServices.Marshal]::Copy($d.Scan0,$a,0,$a.Length); [IO.File]::WriteAllBytes('${raw}',$a)`]);
+  else { execFileSync('import', ['-window', 'root', file]); execFileSync('convert', [file, '-depth', '8', `bgr:${raw}`]); }
+  const px = readFileSync(raw), stride = px.length / state.monitors[0].h;
+  rmSync(raw);
+  return (x, y) => { const i = Math.floor(y) * stride + Math.floor(x) * 3; return [px[i + 2], px[i + 1], px[i]]; };
 }
 const upload = f => fetch(url('/upload', `&name=${f}`), { method: 'POST', body: readFileSync(new URL(`fixtures/${f}`, import.meta.url)) });
 const ok = text => console.log('ok  ', text);
@@ -121,17 +130,24 @@ try {
     send({ t: 'openOutput', monitor: m.id });
     await until(`Ausgabe auf ${m.id}`, () => state.outputs.includes(m.id));
     await sleep(1500);
-    const shot = join(out, 'bildschirm.png');
-    if (windows) execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -A System.Windows.Forms,System.Drawing; $s=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object Drawing.Bitmap $s.Width,$s.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location,[Drawing.Point]::Empty,$s.Size); $b.Save('${resolve(shot)}')`]);
-    else execFileSync('import', ['-window', 'root', shot]);
+    const at = screenshot('bildschirm.png');
+    // Bild füllt den Schirm im Format 16:9, darüber und darunter ist nur Schwarz (keine Taskleiste).
+    const h = Math.min(m.h, m.w * 9 / 16), top = (m.h - h) / 2;
+    const spot = (u, v) => at(m.w * u, top + h * v);
+    const [red, blue] = [spot(0.4, 0.2), spot(0.4, 0.65)]; // Hochkantvideo in der Mitte
+    assert(red[0] > 150 && red[2] < 90 && blue[2] > 100 && blue[0] < 90, `Ausgabe zeigt nicht das Live-Bild: ${red} / ${blue}`);
+    if (top > 8) for (const y of [3, m.h - 4]) assert(Math.max(...at(m.w / 3, y)) < 12, `Rand nicht schwarz: ${at(m.w / 3, y)}`);
     if (windows) execFileSync('powershell', ['-NoProfile', '-Command', "Add-Type -A System.Windows.Forms; [Windows.Forms.SendKeys]::SendWait('{ESC}')"]);
     else send({ t: 'closeOutput', monitor: m.id });
     await until('Ausgabe geschlossen', () => !state.outputs.length);
   }
   ok(`Vollbildausgabe auf ${state.monitors.length} Bildschirm(en)`);
   if (windows) {
-    await sleep(1500);
-    execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -A System.Windows.Forms,System.Drawing; $s=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object Drawing.Bitmap $s.Width,$s.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location,[Drawing.Point]::Empty,$s.Size); $b.Save('${resolve(join(out, 'app-fenster.png'))}')`]);
+    await sleep(2500);
+    const at = screenshot('app-fenster.png'), { w, h } = state.monitors[0];
+    const lime = Array.from({ length: 6400 }, (_, i) => at((i % 80 + 0.5) / 80 * w, (Math.floor(i / 80) + 0.5) / 80 * h)).filter(([r, g, b]) => r > 150 && g > 220 && b < 170).length;
+    assert(lime > 5, 'App-Fenster zeigt die Oberfläche nicht');
+    ok(`App-Fenster zeigt die Oberfläche (${lime} Treffer der Akzentfarbe)`);
   }
 
   await sleep(2500); // automatisches Speichern abwarten

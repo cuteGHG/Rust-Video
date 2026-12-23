@@ -410,7 +410,14 @@ impl Gpu {
     // ---------- Ausgabefenster ----------
 
     pub fn open_output(&mut self, id: String, window: Arc<Window>) -> Result<(), String> {
-        let surface = self.instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
+        // Windows gibt das Handle sonst nur im Haupt-Thread heraus. Das Fenster lebt durch `_window` länger als die Oberfläche.
+        #[cfg(windows)]
+        let target = wgpu::SurfaceTarget::from_window_without_display(unsafe {
+            winit::platform::windows::WindowBorrowExtWindows::any_thread(window.clone())
+        });
+        #[cfg(not(windows))]
+        let target = window.clone();
+        let surface = self.instance.create_surface(target).map_err(|e| e.to_string())?;
         let caps = surface.get_capabilities(&self.adapter);
         // Ohne sRGB-Umrechnung: der Compositor rechnet wie der Browser direkt in sRGB.
         let plain = [wgpu::TextureFormat::Bgra8Unorm, FORMAT];

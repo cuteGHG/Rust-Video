@@ -32,7 +32,9 @@ const ACTIONS = { transition: 'Take / Übergang', strobe: 'Strobe an/aus', playP
 for (let i = 1; i <= 8; i++) ACTIONS[`scene${i}`] = `Szene ${i}`;
 const FADERS = { crossfade: 'Crossfader', transitionProgress: 'Übergang (T-Bar)', strobeRate: 'Strobe Tempo', strobeIntensity: 'Strobe Stärke' };
 
-let S = null, page = 'clip', palette = 'rainbow', armed = false, keyLearn = null, lanUrl = 0, holding = null, released = 0;
+let S = null, page = 'clip', palette = 'rainbow', armed = false, keyLearn = null, lanUrl = 0, released = 0, stale = false;
+/** Finger/Maustasten, die gerade auf einem Element liegen. */
+const pressed = new Map(), held = el => [...pressed.values()].includes(el);
 
 // ---------- Verbindung ----------
 
@@ -105,7 +107,7 @@ function fill(el) {
 }
 function syncFields() {
   for (const el of document.querySelectorAll('[data-bind]')) {
-    if (el === holding || (el === document.activeElement && el.tagName === 'SELECT')) continue;
+    if (held(el) || (el === document.activeElement && el.tagName === 'SELECT')) continue;
     const { obj, k } = field(el.dataset.bind);
     if (!obj) continue;
     if (el.type === 'checkbox') el.checked = obj[k]; else el.value = obj[k] ?? '';
@@ -120,8 +122,16 @@ document.addEventListener('input', e => {
   change(el.dataset.bind, v);
 });
 document.addEventListener('change', e => { if (e.target.tagName === 'SELECT') e.target.blur(); });
-document.addEventListener('pointerdown', e => { if (e.target.type === 'range') holding = e.target; }, true);
-for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { if (holding) { holding = null; released = Date.now(); } }, true);
+document.addEventListener('pointerdown', e => pressed.set(e.pointerId, e.target), true);
+for (const ev of ['pointerup', 'pointercancel', 'pointermove']) document.addEventListener(ev, e => {
+  // Offene Auswahllisten verschlucken das Loslassen; danach bewegt sich die Maus ohne Taste.
+  if (ev === 'pointermove' && (e.buttons || !pressed.has(e.pointerId))) return;
+  if (pressed.get(e.pointerId) === $('tbar')) released = Date.now();
+  // Erst nach dem zugehörigen click neu zeichnen.
+  setTimeout(() => { pressed.delete(e.pointerId); catchUp(); });
+}, true);
+const catchUp = () => { if (stale && S) { stale = false; render(); } };
+document.addEventListener('focusout', () => setTimeout(catchUp));
 document.addEventListener('dblclick', e => {
   const el = e.target;
   if (el.dataset.center) { el.value = el.dataset.center; el.dispatchEvent(new Event('input', { bubbles: true })); }
@@ -130,7 +140,14 @@ document.addEventListener('dblclick', e => {
 // ---------- Darstellung ----------
 
 const painted = new WeakMap();
-function paint(el, html) { if (painted.get(el) !== html) { painted.set(el, html); el.innerHTML = html; } }
+function paint(el, html) {
+  if (painted.get(el) === html) return;
+  // Unter einem Finger nichts austauschen: das bräche Ziehen und Klicks ab.
+  const open = matchMedia('(pointer:coarse)').matches && document.activeElement.tagName === 'SELECT' ? [document.activeElement] : [];
+  if ([...pressed.values(), ...open].some(t => t !== el && el.contains(t))) { stale = true; return; }
+  painted.set(el, html);
+  el.innerHTML = html;
+}
 const options = map => Object.entries(map).map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
 const clip = id => S.scene.clips.find(c => c.id === id);
 const selected = () => clip(S.selected);
@@ -225,7 +242,7 @@ function renderClipPage(c) {
     <div class="pair"><button class="ghost" data-fit="full">${icon('full')}Bildfüllend</button><button class="ghost" data-fit="center">Zentrieren</button></div>
     <div class="pair"><button class="ghost${c.locked ? ' on' : ''}" data-toggle="${b}.locked" aria-pressed="${c.locked}">${icon('lock')}${c.locked ? 'Fixiert' : 'Fixieren'}</button><button class="ghost danger" data-cmd='{"t":"removeClip","id":"${c.id}"}'>${icon('trash')}Entfernen</button></div>`);
   const size = $('clipSize');
-  if (size !== holding) { size.value = c.rect.w; fill(size); }
+  if (!held(size)) { size.value = c.rect.w; fill(size); }
   size.oninput = () => { const s = size.value / c.rect.w, r = clip(c.id).rect; scaleRect(b, r, s); };
 }
 function scaleRect(bind, r, s) {
@@ -275,7 +292,7 @@ function tick(m) {
   if (S.link) $('linkState').textContent = `Verbunden · ${m.peers} weitere(s) Gerät(e) · ${m.bpm.toFixed(1)} BPM`;
   document.body.classList.toggle('fading', m.animating);
   const bar = $('tbar');
-  if (bar !== holding && Date.now() - released > 200) bar.value = m.tbar;
+  if (!held(bar) && Date.now() - released > 200) bar.value = m.tbar;
   fill(bar);
   for (const el of document.querySelectorAll('[data-pos]')) el.style.transform = `scaleX(${m.pos[el.dataset.pos] ?? 0})`;
   $('about').title = `${m.fps.toFixed(0)} Bilder/s`;

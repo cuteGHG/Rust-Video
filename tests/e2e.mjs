@@ -27,7 +27,7 @@ async function start() {
   const u = new URL(await until('Adresse der App', () => { assert(app.code === undefined, `App beendet: ${app.code}`); return text.match(/http\S+/)?.[0]; }, 60000));
   [base, key, ticks, toasts, state] = [u.origin, u.searchParams.get('k'), [], [], null];
   ws = new WebSocket(`${base.replace('http', 'ws')}/ws?k=${key}`);
-  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'state') state = m; else if (m.t === 'tick') ticks.push(m); else toasts.push(m.text); };
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'state') state = m; else if (m.t === 'tick') ticks.push({ ...m, at: Date.now() }); else toasts.push(m.text); };
   await until('erster Zustand mit Bildschirm', () => state?.monitors.length, 60000);
   if (/llvmpipe|Basic Render/.test(state.gpu)) send({ t: 'set', on: 'settings', k: 'quality', v: 540 }); // ohne Grafikkarte
 }
@@ -121,7 +121,8 @@ try {
     const shot = join(out, 'bildschirm.png');
     if (windows) execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -A System.Windows.Forms,System.Drawing; $s=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object Drawing.Bitmap $s.Width,$s.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location,[Drawing.Point]::Empty,$s.Size); $b.Save('${resolve(shot)}')`]);
     else execFileSync('import', ['-window', 'root', shot]);
-    send({ t: 'closeOutput', monitor: m.id });
+    if (windows) execFileSync('powershell', ['-NoProfile', '-Command', "Add-Type -A System.Windows.Forms; [Windows.Forms.SendKeys]::SendWait('{ESC}')"]);
+    else send({ t: 'closeOutput', monitor: m.id });
     await until('Ausgabe geschlossen', () => !state.outputs.length);
   }
   ok(`Vollbildausgabe auf ${state.monitors.length} Bildschirm(en)`);
@@ -140,6 +141,8 @@ try {
   ok('Projekt nach Neustart wieder da');
   console.log('Alles bestanden.');
 } catch (e) {
+  console.error(ticks.slice(-40).map(t => `${t.at - ticks[0].at}:${t.fps.toFixed(0)}`).join(' '));
+  if (windows) try { console.error(execFileSync('C:/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe', ['-pv', '-p', String(app.pid), '-c', '.lines; ~*kn 30; q'], { encoding: 'utf8', timeout: 60000 })); } catch (x) { console.error(x.message); }
   console.error(e);
   process.exitCode = 1;
 } finally {

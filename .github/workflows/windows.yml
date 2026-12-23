@@ -17,6 +17,7 @@ jobs:
       VJ_STUDIO_QUIET: "1"
       RUST_BACKTRACE: "1"
       CARGO_PROFILE_RELEASE_DEBUG: line-tables-only # nur für die PDB, die EXE bleibt gleich
+      CARGO_PROFILE_RELEASE_STRIP: none
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

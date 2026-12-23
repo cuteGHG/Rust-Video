@@ -5,6 +5,7 @@
 
 use crate::gpu::Shot;
 use crate::state::{media_kind, Cmd, Project};
+use axum::serve::ListenerExt;
 use axum::body::Body;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{DefaultBodyLimit, Path as UrlPath, Query, Request, State};
@@ -140,6 +141,8 @@ impl Hub {
 
     fn serve(self: &Arc<Self>, listener: tokio::net::TcpListener) -> tokio::task::JoinHandle<()> {
         let app = router(self.clone());
+        // Ohne Nagle: sonst wartet das Ende jedes Bildes bis zu 200 ms auf eine Bestätigung.
+        let listener = listener.tap_io(|tcp| drop(tcp.set_nodelay(true)));
         self.rt.spawn(async move {
             if let Err(e) = axum::serve(listener, app).await {
                 eprintln!("Webserver: {e}");

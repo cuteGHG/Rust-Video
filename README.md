@@ -21,7 +21,7 @@ Eine einzelne EXE, keine Installation. Video, Effekte, Audioanalyse, MIDI und Ab
 2. QR-Code scannen oder Adresse eintippen. Alle Geräte steuern dasselbe Projekt gleichzeitig.
 3. Weiterer Ausgang: die Adresse aus **Ausgabe → Weiterer PC** dort im Browser öffnen und ins Bild tippen.
 
-Die Freigabe ist nach jedem Start aus. Ohne den Zugangscode kommt niemand hinein; wer ihn hat, kann alles steuern. Die Verbindung ist nicht verschlüsselt, also nur im eigenen Netzwerk nutzen. Der Browser-Ausgang zeigt 720p als Einzelbilder und hängt vom WLAN ab; für die beste Qualität den Bildschirm direkt anschließen.
+Die Freigabe ist anfangs aus und bleibt so, wie du sie zuletzt eingestellt hast. Ohne den Zugangscode kommt niemand hinein; wer ihn hat, kann alles steuern. Die Verbindung ist nicht verschlüsselt, also nur im eigenen Netzwerk nutzen. Der Browser-Ausgang zeigt 720p als Einzelbilder und hängt vom WLAN ab; für die beste Qualität den Bildschirm direkt anschließen.
 
 ## Bedienung
 

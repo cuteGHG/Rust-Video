@@ -668,7 +668,8 @@ impl Gpu {
             pending.lock().unwrap().remove(&shot);
             let Ok(data) = r.map_err(|_| ()).and_then(|_| buf.get_mapped_range(..).map_err(|_| ())) else { return };
             let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) as usize;
-            let rgba = data.chunks(row).flat_map(|r| &r[..w as usize * 4]).copied().collect();
+            let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+            data.chunks(row).for_each(|r| rgba.extend_from_slice(&r[..w as usize * 4]));
             let _ = tx.send(Picture { shot, w, h, rgba });
         });
     }

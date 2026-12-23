@@ -40,11 +40,6 @@ fn probe(name: &str, hwnd: HWND) {
         let q: ID3D12CommandQueue = d.unwrap().CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC { Type: D3D12_COMMAND_LIST_TYPE_DIRECT, ..Default::default() }).unwrap();
         messages(&info);
         for (what, flags, alpha, buffers, effect, scaling) in [
-            ("nichts", 0, DXGI_ALPHA_MODE_UNSPECIFIED, 2, DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_SCALING_STRETCH),
-            ("sequential", 0, DXGI_ALPHA_MODE_UNSPECIFIED, 2, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_SCALING_NONE),
-            ("ignore", 0, DXGI_ALPHA_MODE_IGNORE, 3, DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_SCALING_STRETCH),
-            ("waitable", 64, DXGI_ALPHA_MODE_IGNORE, 3, DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_SCALING_STRETCH),
-            ("tearing", 2048, DXGI_ALPHA_MODE_IGNORE, 3, DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_SCALING_STRETCH),
             ("beides", 2112, DXGI_ALPHA_MODE_IGNORE, 3, DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_SCALING_STRETCH),
         ] {
             let desc = DXGI_SWAP_CHAIN_DESC1 { Width: r.right as u32, Height: r.bottom as u32, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
@@ -62,12 +57,18 @@ impl ApplicationHandler for App {
         let m = el.primary_monitor().or(el.available_monitors().next()).unwrap();
         let base = || Window::default_attributes().with_title("probe");
         let full = |m: &winit::monitor::MonitorHandle| Some(Fullscreen::Borderless(Some(m.clone())));
+        let app = || base().with_position(m.position()).with_inner_size(m.size()).with_decorations(false).with_window_level(WindowLevel::AlwaysOnTop).with_active(false).with_fullscreen(full(&m));
         let cases = vec![
-            ("einfach", base()),
-            ("ohne Rahmen", base().with_decorations(false)),
-            ("Vollbild", base().with_fullscreen(full(&m))),
-            ("oben", base().with_window_level(WindowLevel::AlwaysOnTop)),
-            ("wie App", base().with_position(m.position()).with_inner_size(m.size()).with_decorations(false).with_window_level(WindowLevel::AlwaysOnTop).with_active(false).with_fullscreen(full(&m)).with_skip_taskbar(true)),
+            ("wie App (zuerst)", app().with_skip_taskbar(true)),
+            ("wie App ohne skip_taskbar", app()),
+            ("wie App ohne active(false)", app().with_active(true).with_skip_taskbar(true)),
+            ("wie App ohne oben", app().with_window_level(WindowLevel::Normal).with_skip_taskbar(true)),
+            ("wie App ohne Vollbild", app().with_fullscreen(None).with_skip_taskbar(true)),
+            ("Vollbild+oben", base().with_fullscreen(full(&m)).with_window_level(WindowLevel::AlwaysOnTop)),
+            ("Vollbild+inaktiv", base().with_fullscreen(full(&m)).with_active(false)),
+            ("Vollbild+skip", base().with_fullscreen(full(&m)).with_skip_taskbar(true)),
+            ("Vollbild+Rahmenlos", base().with_fullscreen(full(&m)).with_decorations(false)),
+            ("Vollbild+Lage", base().with_fullscreen(full(&m)).with_position(m.position()).with_inner_size(m.size())),
         ];
         let mut keep = vec![];
         for (name, attrs) in cases {
@@ -76,13 +77,7 @@ impl ApplicationHandler for App {
             probe(name, HWND(h.hwnd.get() as _));
             keep.push((name, w, h.hwnd.get()));
         }
-        // aus einem anderen Thread, während hier Nachrichten laufen
-        let proxy: Vec<_> = keep.iter().map(|k| (k.0, k.2)).collect();
-        std::mem::forget(keep);
-        std::thread::spawn(move || {
-            for (n, h) in proxy { probe(&format!("{n}, anderer Thread"), HWND(h as _)); }
-            std::process::exit(0);
-        });
+        std::process::exit(0);
     }
     fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, _: WindowEvent) {}
 }

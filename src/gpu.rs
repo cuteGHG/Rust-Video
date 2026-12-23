@@ -80,9 +80,9 @@ struct ClipTexture {
 }
 
 struct Output {
-    /// Hält das Fenster am Leben, solange die Oberfläche existiert.
-    _window: Arc<Window>,
+    /// Steht vor `_window`: Rust gibt Felder der Reihe nach frei, das Fenster muss länger leben.
     surface: wgpu::Surface<'static>,
+    _window: Arc<Window>,
     config: wgpu::SurfaceConfiguration,
 }
 
@@ -410,14 +410,16 @@ impl Gpu {
     // ---------- Ausgabefenster ----------
 
     pub fn open_output(&mut self, id: String, window: Arc<Window>) -> Result<(), String> {
-        // Windows gibt das Handle sonst nur im Haupt-Thread heraus. Das Fenster lebt durch `_window` länger als die Oberfläche.
-        #[cfg(windows)]
-        let target = wgpu::SurfaceTarget::from_window_without_display(unsafe {
-            winit::platform::windows::WindowBorrowExtWindows::any_thread(window.clone())
-        });
         #[cfg(not(windows))]
-        let target = window.clone();
-        let surface = self.instance.create_surface(target).map_err(|e| e.to_string())?;
+        let surface = self.instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
+        // Windows gibt das Fenster-Handle sonst nur im Haupt-Thread heraus.
+        // SAFETY: `_window` hält das Fenster, bis die Oberfläche freigegeben ist.
+        #[cfg(windows)]
+        let surface = unsafe {
+            let handle = winit::platform::windows::WindowBorrowExtWindows::any_thread(window.clone());
+            let target = wgpu::SurfaceTargetUnsafe::from_display_and_window(&*window, &handle).map_err(|e| e.to_string())?;
+            self.instance.create_surface_unsafe(target).map_err(|e| e.to_string())?
+        };
         let caps = surface.get_capabilities(&self.adapter);
         // Ohne sRGB-Umrechnung: der Compositor rechnet wie der Browser direkt in sRGB.
         let plain = [wgpu::TextureFormat::Bgra8Unorm, FORMAT];

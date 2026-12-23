@@ -44,11 +44,19 @@ function send(cmd, slot) {
   if (!queue.size) requestAnimationFrame(() => { for (const c of queue.values()) send(c); queue.clear(); });
   queue.set(slot, cmd);
 }
+/** Eigene, noch nicht bestätigte Änderungen kurz festhalten, damit ein älteres Echo nichts zurückspringen lässt. */
+const mine = new Map();
+let latest;
+function apply() {
+  S = JSON.parse(latest);
+  for (const [bind, { v }] of mine) { const { obj, k } = field(bind); if (obj) obj[k] = v; }
+  render();
+}
 function connect() {
   ws = new WebSocket(`ws://${location.host}/ws?k=${encodeURIComponent(key)}`);
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.t === 'state') { S = m; $('gate').hidden = true; render(); }
+    if (m.t === 'state') { latest = e.data; $('gate').hidden = true; apply(); }
     else if (m.t === 'tick') S && tick(m);
     else toast(m.text, m.error);
   };
@@ -84,6 +92,8 @@ function change(bind, v) {
   const { on, id, k, obj } = field(bind);
   if (!obj) return;
   obj[k] = v;
+  clearTimeout(mine.get(bind)?.timer);
+  mine.set(bind, { v, timer: setTimeout(() => { mine.delete(bind); apply(); }, 500) });
   send({ t: 'set', on, id, k, v }, bind);
 }
 function fill(el) {
@@ -475,19 +485,19 @@ giz.addEventListener('wheel', e => {
 
 // ---------- Import ----------
 
-setIcon($('import'), isLocal ? 'plus' : 'upload', isLocal ? 'Videos & Bilder importieren' : 'Vom Gerät hochladen');
+setIcon($('import'), isLocal ? 'plus' : 'upload', isLocal ? 'Medien importieren' : 'Vom Gerät hochladen');
 $('import').onclick = () => isLocal ? send({ t: 'dialog' }) : $('file').click();
 $('file').onchange = e => { uploadAll([...e.target.files]); e.target.value = ''; };
-async function uploadAll(files) { for (const f of files) await upload(f); }
-function upload(file) {
+async function uploadAll(files) { let more = ''; for (const f of files) if (await upload(f, more)) more = '&more=1'; }
+function upload(file, more) {
   return new Promise(done => {
     const el = document.createElement('div'), xhr = new XMLHttpRequest();
     el.className = 'upload';
     el.innerHTML = `<span class="ellipsis">${esc(file.name)}</span><i></i>`;
     $('uploads').append(el);
     xhr.upload.onprogress = e => { el.lastChild.style.transform = `scaleX(${e.loaded / e.total})`; };
-    xhr.onloadend = () => { el.remove(); if (xhr.status !== 204) toast(`${file.name}: ${xhr.responseText || 'Upload abgebrochen'}`, true); done(); };
-    xhr.open('POST', url('/upload', `&name=${encodeURIComponent(file.name)}`));
+    xhr.onloadend = () => { el.remove(); if (xhr.status !== 204) toast(`${file.name}: ${xhr.responseText || 'Upload abgebrochen'}`, true); done(xhr.status === 204); };
+    xhr.open('POST', url('/upload', `&name=${encodeURIComponent(file.name)}${more}`));
     xhr.send(file);
   });
 }

@@ -361,7 +361,8 @@ impl Engine {
             Cmd::Devices(d) => self.devices = d,
             Cmd::RefreshDevices => self.refresh_devices(),
             Cmd::Dialog => self.dialog()?,
-            Cmd::AddFiles(files) => self.add_files(files),
+            Cmd::AddFiles(files) => self.add_files(files, false),
+            Cmd::AddUpload { file, more } => self.add_files(vec![file], more),
             Cmd::ImportProject(p) => {
                 self.show = Show::new(*p);
                 self.players.clear();
@@ -535,7 +536,7 @@ impl Engine {
         Err("Dateidialog gibt es nur in der Windows-App – bitte hochladen.".into())
     }
 
-    fn add_files(&mut self, files: Vec<PathBuf>) {
+    fn add_files(&mut self, files: Vec<PathBuf>, more: bool) {
         let (mut clips, mut skipped, mut relinked) = (vec![], 0, 0);
         for path in files {
             let Some(kind) = media_kind(&path) else {
@@ -562,13 +563,18 @@ impl Engine {
         }
         let added = clips.len();
         if added > 0 {
-            self.show.add_clips(clips);
+            if more {
+                clips.retain(|c| self.show.append(0, c.clone()).is_none());
+            }
+            if !clips.is_empty() {
+                self.show.add_clips(clips);
+            }
         }
         self.save_at.get_or_insert(self.now + 1.0);
         let mut text = vec![];
         for (n, what) in [(added, "importiert"), (relinked, "wieder verknüpft"), (skipped, "nicht unterstützt")] {
             if n > 0 {
-                text.push(format!("{n} Datei(en) {what}"));
+                text.push(format!("{n} {} {what}", if n == 1 { "Datei" } else { "Dateien" }));
             }
         }
         self.hub.toast(&text.join(" · "), skipped > 0);

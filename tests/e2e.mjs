@@ -103,6 +103,11 @@ try {
   assert.match(await (await fetch(url('/qr', '&text=x'))).text(), /<svg/);
   const lan = state.lan.urls[0] && new URL(state.lan.urls[0]);
   if (lan) assert.equal((await fetch(`${lan.origin}/project?k=falsch`)).status, 401);
+  if (lan) await new Promise((done, fail) => {
+    const s = new WebSocket(`ws://${lan.host}/ws?k=${key}`);
+    s.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'state') { s.close(); done(); } };
+    s.onerror = () => fail(new Error('keine Fernsteuerung über das Netzwerk'));
+  });
   send({ t: 'lan', on: false });
   await until('Freigabe aus', () => !state.lan.on);
   if (lan) await assert.rejects(fetch(lan, { headers: { connection: 'close' } }), 'Port muss nach dem Ausschalten zu sein');

@@ -318,7 +318,10 @@ pub enum Cmd {
     Dialog,
     RefreshDevices,
     #[serde(skip)]
+    #[cfg_attr(not(windows), allow(dead_code))] // Dateidialog und Ablegen im App-Fenster
     AddFiles(Vec<PathBuf>),
+    /// Weitere Datei desselben Uploads: kommt neben die vorige statt auf eine neue Ebene.
+    AddUpload { file: PathBuf, more: bool },
     #[serde(skip)]
     ImportProject(Box<Project>),
     #[serde(skip)]
@@ -684,7 +687,16 @@ impl Show {
                     palette: *palette,
                     ..Default::default()
                 };
-                self.add_clips(vec![clip]);
+                // Generatoren sammeln sich nebeneinander in einer Ebene, statt sich zu stapeln.
+                let scene = &self.p.scene;
+                let own = scene.layers.iter().position(|l| {
+                    let mut row = scene.clips.iter().filter(|c| c.layer == l.id).peekable();
+                    row.peek().is_some() && row.all(|c| c.kind == Kind::Generator)
+                });
+                match own.and_then(|i| self.append(i, clip.clone())) {
+                    Some(column) => self.p.scene.layers[own.unwrap()].column = Some(column),
+                    None => self.add_clips(vec![clip]),
+                }
             }
             Cmd::AddCamera { id, name } => self.add_clips(vec![Clip {
                 name: name.clone(),
@@ -710,6 +722,20 @@ impl Show {
     }
 
     /// Neue Clips kommen gemeinsam in eine neue oberste Ebene, je Clip eine Spalte.
+    /// Legt einen Clip auf den nächsten freien Platz am Ende der Ebene, falls dort noch einer ist.
+    pub fn append(&mut self, layer: usize, mut clip: Clip) -> Option<usize> {
+        let id = &self.p.scene.layers.get(layer)?.id;
+        let column = self.p.scene.clips.iter().filter(|c| c.layer == *id).map(|c| c.column + 1).max().unwrap_or(0);
+        if column >= MAX_COLUMNS {
+            return None;
+        }
+        (clip.layer, clip.column) = (id.clone(), column);
+        self.p.columns = self.p.columns.max(column + 1);
+        self.p.selected = Some(clip.id.clone());
+        self.p.scene.clips.push(clip);
+        Some(column)
+    }
+
     pub fn add_clips(&mut self, clips: Vec<Clip>) {
         let mut clips = clips.into_iter().peekable();
         while clips.peek().is_some() {
@@ -911,6 +937,16 @@ mod tests {
         assert_eq!(names(&s.p.scene), ["c0", "c16"]); // oben zuletzt gezeichnet
         s.p.scene.layers[1].solo = true;
         assert_eq!(names(&s.p.scene), ["c0"]);
+    }
+
+    #[test]
+    fn generators_share_a_layer_until_it_is_full() {
+        let mut s = show(1);
+        for _ in 0..=MAX_COLUMNS {
+            s.apply(&Cmd::AddGenerator { generator: Generator::Plasma, palette: Palette::Fire }).unwrap();
+        }
+        let l = &s.p.scene.layers;
+        assert_eq!(l.iter().map(|l| l.column).collect::<Vec<_>>(), [Some(0), Some(MAX_COLUMNS - 1), Some(0)]);
     }
 
     #[test]

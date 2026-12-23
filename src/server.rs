@@ -366,7 +366,7 @@ async fn upload(State(hub): State<Arc<Hub>>, Query(q): Params, body: Body) -> Re
     };
     match save.await {
         Ok(()) => {
-            let _ = hub.tx.send(Cmd::AddFiles(vec![dir.join(name)]));
+            let _ = hub.tx.send(Cmd::AddUpload { file: dir.join(name), more: q.contains_key("more") });
             StatusCode::NO_CONTENT.into_response()
         }
         Err(e) => {

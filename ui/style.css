@@ -105,7 +105,6 @@ main{display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0}
 .box{position:absolute;border:1.5px solid var(--lime);pointer-events:none}.box.viz{border:1.5px dashed var(--violet)}.box.locked{border-color:#fff6}
 .h{position:absolute;width:26px;height:26px;margin:-13px;pointer-events:auto;display:grid;place-items:center}.h:after{content:"";width:9px;height:9px;border-radius:3px;background:var(--lime);box-shadow:0 0 0 1.5px #000a}.viz .h:after{background:var(--violet)}
 .h.nw,.h.n,.h.ne{top:0}.h.sw,.h.s,.h.se{top:100%}.h.e,.h.w{top:50%}.h.nw,.h.sw,.h.w{left:0}.h.ne,.h.se,.h.e{left:100%}.h.n,.h.s{left:50%}.h.nw,.h.se{cursor:nwse-resize}.h.ne,.h.sw{cursor:nesw-resize}.h.n,.h.s{cursor:ns-resize}.h.e,.h.w{cursor:ew-resize}
-/* volle Clips: Griffe innen halten, damit sie erreichbar bleiben */
 .mixer{display:flex;flex-direction:column;gap:7px;padding-top:34px;min-height:0}
 .take{display:grid;place-content:center;gap:0;min-height:54px;border-radius:var(--r);background:var(--raised);border:1px solid var(--line2);transition:.15s;color:var(--muted)}
 .take b{font-size:17px;font-weight:700}.take small{font-size:10.5px;color:inherit}
@@ -162,7 +161,7 @@ dialog>header{display:flex;justify-content:space-between;align-items:center}
 .share{display:flex;gap:18px;align-items:center}.share img{border-radius:12px;background:#fff;padding:4px;flex:none}.share>div{min-width:0;display:grid;gap:10px;justify-items:start}.share code{font:600 14px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 #lanInfo,#remoteOut{display:grid;gap:12px;justify-items:start}
 .gate{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#090a0ee8;backdrop-filter:blur(8px)}.gate form{display:grid;gap:12px;justify-items:center;text-align:center;padding:24px}.gate form>div{display:grid;gap:10px}.gate input{height:48px;width:240px;text-align:center;font:600 20px ui-monospace,Consolas,monospace;letter-spacing:.12em;border-radius:12px;border:1px solid var(--line2);background:var(--raised)}.gate input::placeholder{font:500 14px "Segoe UI",system-ui;letter-spacing:0}
-#toasts{position:fixed;left:50%;bottom:22px;translate:-50% 0;z-index:100;display:grid;gap:7px;justify-items:center;pointer-events:none;width:min(560px,92vw)}
+#toasts{position:fixed;right:20px;bottom:20px;z-index:100;display:grid;gap:7px;justify-items:end;pointer-events:none;max-width:min(420px,92vw)}
 .toast{padding:10px 17px;border-radius:12px;background:#242936f5;border:1px solid var(--line2);box-shadow:0 12px 34px #000a;font-weight:520;animation:pop .2s}.toast.error{background:#401822f5;border-color:#ff3d5a80}
 .bottomnav{display:none}
 

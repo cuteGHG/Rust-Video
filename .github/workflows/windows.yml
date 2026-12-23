@@ -16,8 +16,6 @@ jobs:
     env:
       VJ_STUDIO_QUIET: "1"
       RUST_BACKTRACE: "1"
-      CARGO_PROFILE_RELEASE_DEBUG: line-tables-only # nur für die PDB, die EXE bleibt gleich
-      CARGO_PROFILE_RELEASE_STRIP: none
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -31,16 +29,7 @@ jobs:
         run: cargo build --release --locked
       - name: Tests
         run: cargo test --release --locked -- --nocapture
-      - name: Grafik messen
-        run: cargo test --release --locked -- --nocapture --ignored zeit
-      - name: Absturzstelle zeigen
-        if: failure()
-        shell: pwsh
-        run: |
-          $exe = Get-ChildItem -Recurse target/release -Filter vj_studio-*.exe | Select-Object -First 1
-          & "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe" -g -G -c ".lines; r; kn 60; ~*kn 14; q" $exe.FullName --nocapture
       - name: Echte App starten und bedienen
-        if: always()
         run: node tests/e2e.mjs target/release/vj-studio.exe e2e-ergebnis
       - name: EXE bereitstellen
         shell: pwsh

@@ -843,39 +843,6 @@ mod tests {
         near(rig.shoot(Shot::Preview, 0.5)(0.25, 0.25), [235, 215, 195]);
     }
 
-    /// Misst Millisekunden je Bild (zwei Durchgänge à 960×540): cargo test --release -- --ignored --nocapture zeit
-    #[test]
-    #[ignore = "Messung"]
-    fn zeit_je_zeichenart() {
-        let mut rig = Rig::new([9, 9, 9, 255], [9, 9, 9, 255]);
-        println!("{}", rig.gpu.name);
-        let measure = |rig: &mut Rig, name: &str| {
-            drop(rig.shoot(Shot::Preview, 0.0));
-            let t = std::time::Instant::now();
-            (0..5).for_each(|_| drop(rig.shoot(Shot::Preview, 0.0)));
-            println!("{:7.1} ms  {name}", t.elapsed().as_secs_f64() * 200.0);
-        };
-        measure(&mut rig, "zwei Bilder");
-        let px = Pixels::Nv12(vec![128; 320 * 180 * 3 / 2]);
-        rig.gpu.upload("bottom", &Frame { pts: 0.0, duration: 1.0, w: 320, h: 180, px, bt601: false, full_range: false, rotation: 0 });
-        rig.show.p.scene.layers[0].column = None;
-        measure(&mut rig, "Video");
-        rig.show.p.scene.filter = Filter::Cool;
-        measure(&mut rig, "Video mit Look");
-        rig.show.p.scene.layers[1].blend = Blend::Overlay;
-        measure(&mut rig, "Video mit Look und Overlay");
-        rig.show.p.scene = Scene::default();
-        measure(&mut rig, "leer");
-        rig.show.p.scene.viz.style = VizStyle::Radial;
-        measure(&mut rig, "Visualizer");
-        rig.show.p.scene.viz.style = VizStyle::Off;
-        rig.show.add_clips(vec![Clip { kind: Kind::Generator, ..Default::default() }]);
-        for g in [Generator::Plasma, Generator::Noise, Generator::Kaleido, Generator::Checker] {
-            rig.show.p.scene.clips[0].generator = g;
-            measure(&mut rig, &format!("{g:?}"));
-        }
-    }
-
     #[test]
     fn generators_and_visualizers_draw_something() {
         let mut rig = Rig::new([0; 4], [0; 4]);

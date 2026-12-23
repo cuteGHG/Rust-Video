@@ -56,3 +56,8 @@ opt-level = 2
 [profile.release]
 lto = "thin"
 strip = true
+
+# wgpu-hal 31.0.1 mit einer korrigierten Zeile (src/auxil/dxgi/swapchain.rs): Ausgaben auf PCs ohne Tearing-Unterstützung.
+# Entfernen, sobald wgpu den Wert von DXGI_FEATURE_PRESENT_ALLOW_TEARING selbst auswertet.
+[patch.crates-io]
+wgpu-hal = { path = "vendor/wgpu-hal" }

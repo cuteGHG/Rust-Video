@@ -721,7 +721,6 @@ impl Show {
         Ok(true)
     }
 
-    /// Neue Clips kommen gemeinsam in eine neue oberste Ebene, je Clip eine Spalte.
     /// Legt einen Clip auf den nächsten freien Platz am Ende der Ebene, falls dort noch einer ist.
     pub fn append(&mut self, layer: usize, mut clip: Clip) -> Option<usize> {
         let id = &self.p.scene.layers.get(layer)?.id;
@@ -736,6 +735,7 @@ impl Show {
         Some(column)
     }
 
+    /// Neue Clips kommen gemeinsam in eine neue oberste Ebene, je Clip eine Spalte.
     pub fn add_clips(&mut self, clips: Vec<Clip>) {
         let mut clips = clips.into_iter().peekable();
         while clips.peek().is_some() {

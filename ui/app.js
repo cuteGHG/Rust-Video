@@ -485,7 +485,7 @@ giz.addEventListener('wheel', e => {
 
 // ---------- Import ----------
 
-setIcon($('import'), isLocal ? 'plus' : 'upload', isLocal ? 'Medien importieren' : 'Vom Gerät hochladen');
+setIcon($('import'), isLocal ? 'plus' : 'upload', isLocal ? 'Medien importieren' : 'Hochladen');
 $('import').onclick = () => isLocal ? send({ t: 'dialog' }) : $('file').click();
 $('file').onchange = e => { uploadAll([...e.target.files]); e.target.value = ''; };
 async function uploadAll(files) { let more = ''; for (const f of files) if (await upload(f, more)) more = '&more=1'; }

@@ -28,7 +28,8 @@ async function start() {
   [base, key, ticks, toasts, state] = [u.origin, u.searchParams.get('k'), [], [], null];
   ws = new WebSocket(`${base.replace('http', 'ws')}/ws?k=${key}`);
   ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'state') state = m; else if (m.t === 'tick') ticks.push(m); else toasts.push(m.text); };
-  await until('erster Zustand', () => state, 60000);
+  await until('erster Zustand mit Bildschirm', () => state?.monitors.length, 60000);
+  if (/llvmpipe|Basic Render/.test(state.gpu)) send({ t: 'set', on: 'settings', k: 'quality', v: 540 }); // ohne Grafikkarte
 }
 /** Nimmt nach `skip` Bildern eins aus dem Strom und misst dabei die Bildrate. */
 function frame(feed, name, skip = 12) {
@@ -36,7 +37,7 @@ function frame(feed, name, skip = 12) {
     const s = new WebSocket(`${base.replace('http', 'ws')}/stream/${feed}?k=${key}`);
     s.binaryType = 'arraybuffer';
     let n = 0, t0;
-    const timer = setTimeout(() => { s.close(); fail(new Error(`${feed}: nur ${n} Bilder`)); }, 20000);
+    const timer = setTimeout(() => { s.close(); fail(new Error(`${feed}: nur ${n} Bilder, Engine ${JSON.stringify(ticks.at(-1))}, ${ticks.length} Ticks`)); }, 20000);
     s.onmessage = e => {
       n++ || (t0 = performance.now());
       const jpg = Buffer.from(e.data);

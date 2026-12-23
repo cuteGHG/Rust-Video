@@ -137,6 +137,7 @@ pub struct Gpu {
     pictures: Sender<Picture>,
     /// Noch nicht abgeholte Rücklesungen je Ziel (verhindert Rückstau).
     pending: Arc<Mutex<HashSet<Shot>>>,
+    last_frame: Option<wgpu::SubmissionIndex>,
 }
 
 fn texture(device: &wgpu::Device, (width, height): (u32, u32), format: wgpu::TextureFormat, usage: wgpu::TextureUsages) -> wgpu::Texture {
@@ -329,6 +330,7 @@ impl Gpu {
             outputs: HashMap::new(),
             pictures,
             pending: Default::default(),
+            last_frame: None,
         })
     }
 
@@ -603,14 +605,19 @@ impl Gpu {
         }
         let buffers: Vec<_> = reads.into_iter().filter_map(|(shot, name)| self.copy_out(&mut enc, shot, &self.targets[name])).collect();
         self.queue.write_buffer(&self.draws, 0, &data);
-        self.queue.submit([enc.finish()]);
+        let this_frame = self.queue.submit([enc.finish()]);
         for frame in presents {
             self.queue.present(frame);
         }
         for (shot, size, buffer) in buffers {
             self.deliver(shot, size, buffer);
         }
-        let _ = self.device.poll(wgpu::PollType::Poll);
+        // Höchstens ein Bild Vorlauf: sonst staut eine langsame Grafikkarte Bilder an und hinkt immer weiter nach.
+        let poll = match std::mem::replace(&mut self.last_frame, this_frame) {
+            Some(frame) => wgpu::PollType::Wait { submission_index: Some(frame), timeout: Some(std::time::Duration::from_secs(1)) },
+            None => wgpu::PollType::Poll,
+        };
+        let _ = self.device.poll(poll);
         for (id, window) in lost {
             self.outputs.remove(&id);
             let _ = self.open_output(id, window);
@@ -702,11 +709,16 @@ mod tests {
         gpu: Gpu,
         rx: Receiver<Picture>,
         show: Show,
+        _turn: std::sync::MutexGuard<'static, ()>,
     }
+
+    /// Windows stürzt ab, wenn mehrere DirectX-Geräte gleichzeitig entstehen und verschwinden. Die App hat nur eins.
+    static TURN: Mutex<()> = Mutex::new(());
 
     impl Rig {
         /// Zwei Ebenen: oben ein kleines Feld `top`, darunter vollflächig `bottom`.
         fn new(top: [u8; 4], bottom: [u8; 4]) -> Self {
+            let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
             let (tx, rx) = channel();
             let mut gpu = pollster::block_on(Gpu::new(tx)).expect("GPU");
             let mut show = Show::new(Project::default());
@@ -717,7 +729,7 @@ mod tests {
             }
             let top = show.p.scene.clips.iter_mut().find(|c| c.id == "top").unwrap();
             top.rect = Rect { x: 0.5, y: 0.5, w: 0.5, h: 0.5 };
-            Self { gpu, rx, show }
+            Self { gpu, rx, show, _turn }
         }
 
         fn shoot(&mut self, shot: Shot, flash: f32) -> impl Fn(f32, f32) -> [i32; 3] {

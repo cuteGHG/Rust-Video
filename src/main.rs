@@ -209,7 +209,20 @@ fn fatal(text: &str) -> ! {
     std::process::exit(1)
 }
 
+/// Schreibt die genauen Ursachen der Grafikbibliothek auf stderr (in ihren Fehlertexten fehlen sie).
+struct GpuLog;
+impl log::Log for GpuLog {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, r: &log::Record) {
+        eprintln!("{}: {}", r.target(), r.args());
+    }
+    fn flush(&self) {}
+}
+
 fn main() {
+    let _ = log::set_logger(&GpuLog).map(|_| log::set_max_level(log::LevelFilter::Error));
     let dir = data_dir();
     if let Err(e) = std::fs::create_dir_all(&dir) {
         fatal(&format!("Datenordner {} kann nicht angelegt werden: {e}", dir.display()));

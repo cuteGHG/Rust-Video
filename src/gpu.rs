@@ -84,6 +84,17 @@ struct Output {
     surface: wgpu::Surface<'static>,
     _window: Arc<Window>,
     config: wgpu::SurfaceConfiguration,
+    /// Muss neu angelegt werden.
+    broken: bool,
+}
+
+impl Output {
+    /// Fängt Fehler ab: Eine nicht eingerichtete Oberfläche würde beim nächsten Bild die ganze App beenden.
+    fn configure(&self, device: &wgpu::Device) -> Result<(), String> {
+        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        self.surface.configure(device, &self.config);
+        pollster::block_on(scope.pop()).map_or(Ok(()), |e| Err(e.to_string()))
+    }
 }
 
 /// Ziel eines Bildes, das zurück in den Hauptspeicher soll.
@@ -435,7 +446,9 @@ impl Gpu {
         self.surface_pipes
             .entry(format)
             .or_insert_with(|| pipeline(&self.device, &self.layout, &self.shader, format, (BLIT, 0), Pipe::Normal));
-        self.outputs.insert(id, Output { _window: window, surface, config });
+        let output = Output { _window: window, surface, config, broken: false };
+        output.configure(&self.device)?;
+        self.outputs.insert(id, output);
         self.pace_outputs();
         Ok(())
     }
@@ -454,8 +467,11 @@ impl Gpu {
         for (i, o) in self.outputs.values_mut().enumerate() {
             let modes = o.surface.get_capabilities(&self.adapter).present_modes;
             let mailbox = i > 0 && modes.contains(&wgpu::PresentMode::Mailbox);
-            o.config.present_mode = if mailbox { wgpu::PresentMode::Mailbox } else { wgpu::PresentMode::Fifo };
-            o.surface.configure(&self.device, &o.config);
+            let mode = if mailbox { wgpu::PresentMode::Mailbox } else { wgpu::PresentMode::Fifo };
+            if o.config.present_mode != mode {
+                o.config.present_mode = mode;
+                o.broken |= o.configure(&self.device).is_err();
+            }
         }
     }
 
@@ -550,7 +566,8 @@ impl Gpu {
         items
     }
 
-    pub fn render(&mut self, req: Request) {
+    /// Liefert Ausgaben, die sich nicht wiederherstellen ließen.
+    pub fn render(&mut self, req: Request) -> Vec<(String, String)> {
         // Größe immer 16:9 und gerade
         let h = req.quality.min(self.device.limits().max_texture_dimension_2d * 9 / 16);
         let full = (h * 16 / 9, h);
@@ -616,12 +633,16 @@ impl Gpu {
             let size = o._window.inner_size();
             if size.width > 0 && size.height > 0 && (size.width, size.height) != (o.config.width, o.config.height) {
                 (o.config.width, o.config.height) = (size.width, size.height);
-                o.surface.configure(&self.device, &o.config);
+                o.broken |= o.configure(&self.device).is_err();
+            }
+            if o.broken {
+                lost.push((id.clone(), o._window.clone()));
+                continue;
             }
             let frame = match o.surface.get_current_texture() {
                 T::Success(f) | T::Suboptimal(f) => f,
                 T::Outdated => {
-                    o.surface.configure(&self.device, &o.config);
+                    o.broken |= o.configure(&self.device).is_err();
                     continue;
                 }
                 T::Lost => {
@@ -658,10 +679,14 @@ impl Gpu {
             None => wgpu::PollType::Poll,
         };
         let _ = self.device.poll(poll);
+        let mut failed = Vec::new();
         for (id, window) in lost {
             self.outputs.remove(&id);
-            let _ = self.open_output(id, window);
+            if let Err(e) = self.open_output(id.clone(), window) {
+                failed.push((id, e));
+            }
         }
+        failed
     }
 
     fn encode(&self, enc: &mut wgpu::CommandEncoder, target: &Target, items: &[Item], bind: Option<&wgpu::BindGroup>, data: &mut Vec<u8>) {

@@ -779,7 +779,7 @@ impl Engine {
                 break; // eins pro Bild genügt
             }
         }
-        self.gpu.render(Request {
+        let failed = self.gpu.render(Request {
             show: &self.show,
             levels: &self.analyser.levels,
             time: (self.now % 36_000.0) as f32,
@@ -788,6 +788,10 @@ impl Engine {
             quality: self.show.p.settings.quality,
             shots,
         });
+        for (monitor, e) in failed {
+            let _ = self.ui.send_event(UiEvent::Close(monitor));
+            self.hub.toast(&format!("Ausgabe beendet: {e}"), true);
+        }
     }
 
     fn publish(&mut self) {
